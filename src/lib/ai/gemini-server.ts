@@ -3,16 +3,69 @@ import { createClient } from "@/lib/supabase/server";
 import { decryptSecret } from "@/lib/security/encryption";
 import { computeBudgetMonthSnapshot, computeCashFlowSummary, getCurrentMonthKey } from "@/lib/finance/budget-engine";
 import { addMonthsToKey, formatMoney } from "@/lib/finance/currency";
-export { CONFIGURABLE_GEMINI_MODELS } from "@/lib/ai/models";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
+export { CONFIGURABLE_GEMINI_MODELS, DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
 
+/**
+ * Strips raw Google API keys (`AIza...` and `AQ....`) before storing or returning errors.
+ */
 export function sanitizeErrorMessage(err: unknown, keyToRedact?: string): string {
   let msg = err instanceof Error ? err.message : String(err ?? "Unknown Gemini API error");
   if (keyToRedact && keyToRedact.length > 6) {
     msg = msg.split(keyToRedact).join("[REDACTED_KEY]");
   }
-  // Redact any Google AIza... key pattern if echoed by upstream SDK
   msg = msg.replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]");
+  msg = msg.replace(/\bAQ\.[0-9A-Za-z\-_.]{20,}/g, "[REDACTED_KEY]");
   return msg.slice(0, 400);
+}
+
+/**
+ * Parses JSON returned by Gemini, trimming optional Markdown code fences cleanly.
+ */
+export function parseJsonResponse<T>(rawText: string | undefined, fallback: T): T {
+  const trimmed = (rawText ?? "").trim();
+  if (!trimmed) return fallback;
+  const cleaned = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned || "{}") as T;
+}
+
+/**
+ * Resolves either an explicitly provided key or the encrypted key stored for the user.
+ */
+export async function resolveUserApiKey(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  explicitKey?: string
+): Promise<{ apiKey: string } | { error: string; status: 400 | 500 }> {
+  const candidate = explicitKey?.trim() || "";
+  if (candidate) {
+    return { apiKey: candidate };
+  }
+
+  const { data: settings } = await supabase
+    .from("ai_settings")
+    .select("encrypted_api_key")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!settings?.encrypted_api_key) {
+    return {
+      error: "Enter an API key or save one first.",
+      status: 400,
+    };
+  }
+
+  try {
+    return { apiKey: decryptSecret(settings.encrypted_api_key) };
+  } catch {
+    return {
+      error: "Failed to decrypt stored key. Re-save your Gemini API key.",
+      status: 500,
+    };
+  }
 }
 
 export async function requireAuthenticatedAiContext() {
@@ -61,7 +114,7 @@ export async function requireAuthenticatedAiContext() {
     userId,
     ai,
     apiKey,
-    model: settings.selected_model || "gemini-2.5-flash",
+    model: settings.selected_model || DEFAULT_GEMINI_MODEL,
     settings,
   };
 }

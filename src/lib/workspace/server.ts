@@ -17,6 +17,7 @@ import type {
   UserPreferences,
   Workspace,
 } from "@/lib/finance/types";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
 import type { Subscription } from "@/lib/finance/types";
 import type { SmartRule } from "@/lib/finance/rules";
 
@@ -374,7 +375,7 @@ export async function loadWorkspaceBootstrap(): Promise<WorkspaceBootstrapData> 
     aiStatus: {
       hasKey: Boolean(aiRes.data?.key_last4),
       keyLast4: aiRes.data?.key_last4 ?? null,
-      selectedModel: aiRes.data?.selected_model ?? "gemini-2.5-flash",
+      selectedModel: aiRes.data?.selected_model ?? DEFAULT_GEMINI_MODEL,
       isEnabled: Boolean(aiRes.data?.is_enabled),
     },
   };

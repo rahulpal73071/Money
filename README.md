@@ -79,6 +79,7 @@ Migrations live in `supabase/migrations/`:
 2. `202612280002_auth_and_atomic_rpcs.sql` — `seed_workspace_indian_categories`, atomic `create_transaction_atomic`, `update_transaction_atomic`, `delete_transaction_atomic`, `reconcile_account_atomic`, `move_budget_money`, `add_existing_user_to_workspace`, and `seed_demo_workspace_data` / `clear_demo_workspace_data`.
 3. `202612280003_advisor_hardening_and_indexes.sql` — Moves `handle_new_user()` into `private` schema and adds covering indexes on all foreign keys.
 4. `202612280004_fix_handle_new_user_record.sql` — Ensures clean initial owner bootstrap row handling in `private.handle_new_user()`.
+5. `202612280005_update_default_gemini_model.sql` — Updates default `ai_settings.selected_model` to `gemini-3.5-flash-lite` for current Gemini API keys.
 
 ---
 
@@ -138,7 +139,7 @@ Migrations live in `supabase/migrations/`:
 
 1. Obtain a free or pay-as-you-go API key from [Google AI Studio](https://aistudio.google.com/apikey).
 2. In Money, navigate to **Settings → Google Gemini AI Configuration**.
-3. Paste your key, select a Gemini model (default: `gemini-2.5-flash`, or enter any model ID), toggle **Enable AI**, and click **Test connection** → **Save key**.
+3. Paste your key (`AIza...` or `AQ....`), select a Gemini model (default: `gemini-3.5-flash-lite`, or click **Detect models** / enter any model ID), toggle **Enable AI**, and click **Test connection** → **Save key**.
 4. **Security guarantees:**
    - Keys are encrypted on the server using AES-256-GCM (`APP_ENCRYPTION_KEY`) before saving to `ai_settings.encrypted_api_key`.
    - Full keys are never sent back to the browser, never stored in `localStorage`, never committed to Git, and automatically redacted from error logs.

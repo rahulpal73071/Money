@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   buildWorkspaceFinancialContext,
+  parseJsonResponse,
   recordAiFailure,
   recordAiUsage,
   requireAuthenticatedAiContext,
@@ -61,7 +62,7 @@ Return ONLY JSON:
       },
     });
 
-    const plan = JSON.parse(response.text || "{}");
+    const plan = parseJsonResponse(response.text, {});
     const tokens = response.usageMetadata?.totalTokenCount ?? 0;
     await recordAiUsage(
       ctx.supabase,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { encryptSecret, getKeyLast4 } from "@/lib/security/encryption";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
 
 const SaveSchema = z.object({
   apiKey: z.string().trim().min(10).max(256).optional(),
@@ -28,7 +29,7 @@ export async function GET() {
   return NextResponse.json({
     hasKey: Boolean(data?.key_last4),
     keyLast4: data?.key_last4 ?? null,
-    selectedModel: data?.selected_model ?? "gemini-2.5-flash",
+    selectedModel: data?.selected_model ?? DEFAULT_GEMINI_MODEL,
     isEnabled: Boolean(data?.is_enabled),
     totalRequests: data?.total_requests ?? 0,
     totalTokens: data?.total_tokens ?? 0,

@@ -3,7 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useMoney } from "@/components/providers/money-provider";
-import { CONFIGURABLE_GEMINI_MODELS } from "@/lib/ai/models";
+import {
+  CONFIGURABLE_GEMINI_MODELS,
+  DEFAULT_GEMINI_MODEL,
+  type GeminiModelOption,
+} from "@/lib/ai/models";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -21,6 +25,7 @@ import {
   Shield,
   Sparkles,
   UserPlus,
+  RefreshCw,
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -59,8 +64,12 @@ export default function SettingsPage() {
   // Gemini AI Settings (fetched from /api/ai/settings)
   const [aiApiKeyInput, setAiApiKeyInput] = useState("");
   const [showKeyInput, setShowKeyInput] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("gemini-2.5-flash");
+  const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_GEMINI_MODEL);
+  const [availableModels, setAvailableModels] = useState<GeminiModelOption[]>([
+    ...CONFIGURABLE_GEMINI_MODELS,
+  ]);
   const [customModel, setCustomModel] = useState("");
+  const [detectingModels, setDetectingModels] = useState(false);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [aiMeta, setAiMeta] = useState<{
     hasKey: boolean;
@@ -93,7 +102,7 @@ export default function SettingsPage() {
     if (!res.ok) return;
     const json = await res.json();
     setAiMeta(json);
-    setSelectedModel(json.selectedModel || "gemini-2.5-flash");
+    setSelectedModel(json.selectedModel || DEFAULT_GEMINI_MODEL);
     setAiEnabled(Boolean(json.isEnabled));
   }
 
@@ -142,7 +151,7 @@ export default function SettingsPage() {
       if (aiRes.ok) {
         const json = await aiRes.json();
         setAiMeta(json);
-        setSelectedModel(json.selectedModel || "gemini-2.5-flash");
+        setSelectedModel(json.selectedModel || DEFAULT_GEMINI_MODEL);
         setAiEnabled(Boolean(json.isEnabled));
       }
       setInvites(invRes.data ?? []);
@@ -219,6 +228,7 @@ export default function SettingsPage() {
     setSavingAi(false);
     if (!res.ok) return toast.error(json.error ?? "Failed to save AI settings");
     setAiApiKeyInput("");
+    setSelectedModel(finalModel);
     setCustomModel("");
     toast.success("Encrypted Gemini settings saved on server");
     await loadAiSettings();
@@ -239,8 +249,36 @@ export default function SettingsPage() {
     const json = await res.json();
     setTestingAi(false);
     await loadAiSettings();
-    if (!res.ok) return toast.error(json.error ?? "Connection test failed");
+    if (!res.ok) {
+      return toast.error(
+        json.suggestedModel
+          ? `${json.error} (Try "${json.suggestedModel}" or click Detect models)`
+          : (json.error ?? "Connection test failed")
+      );
+    }
     toast.success(`Gemini connection succeeded (${json.model})`);
+  }
+
+  async function handleDetectModels() {
+    setDetectingModels(true);
+    const res = await fetch("/api/ai/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: aiApiKeyInput.trim() || undefined }),
+    });
+    const json = await res.json();
+    setDetectingModels(false);
+    if (!res.ok) return toast.error(json.error ?? "Could not detect models for this key");
+
+    const detected: GeminiModelOption[] = Array.isArray(json.models) ? json.models : [];
+    if (detected.length > 0) {
+      setAvailableModels(detected);
+      const stillValid = detected.some((m) => m.id === selectedModel);
+      const chosen = stillValid ? selectedModel : (json.recommendedModel || detected[0].id);
+      setSelectedModel(chosen);
+      setCustomModel("");
+      toast.success(`Found ${detected.length} compatible models (selected ${chosen})`);
+    }
   }
 
   async function handleDeleteAiKey() {
@@ -574,7 +612,7 @@ export default function SettingsPage() {
                     type={showKeyInput ? "text" : "password"}
                     value={aiApiKeyInput}
                     onChange={(e) => setAiApiKeyInput(e.target.value)}
-                    placeholder={aiMeta?.hasKey ? `Saved ••••${aiMeta.keyLast4}` : "AIza..."}
+                    placeholder={aiMeta?.hasKey ? `Saved ••••${aiMeta.keyLast4}` : "AIza... or AQ...."}
                   />
                   <Button
                     type="button"
@@ -591,7 +629,10 @@ export default function SettingsPage() {
               <div>
                 <Label>Select Gemini model</Label>
                 <Select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
-                  {CONFIGURABLE_GEMINI_MODELS.map((m) => (
+                  {(availableModels.some((m) => m.id === selectedModel)
+                    ? availableModels
+                    : [{ id: selectedModel, label: selectedModel }, ...availableModels]
+                  ).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
@@ -606,7 +647,7 @@ export default function SettingsPage() {
                 <Input
                   value={customModel}
                   onChange={(e) => setCustomModel(e.target.value)}
-                  placeholder="e.g. gemini-2.5-flash"
+                  placeholder="e.g. gemini-3.5-flash-lite"
                 />
               </div>
               <label className="flex items-center gap-2 text-xs pb-2.5 cursor-pointer">
@@ -628,6 +669,10 @@ export default function SettingsPage() {
                 <Button type="button" variant="secondary" disabled={testingAi} onClick={() => void handleTestAi()}>
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   {testingAi ? "Testing..." : "Test connection"}
+                </Button>
+                <Button type="button" variant="secondary" disabled={detectingModels} onClick={() => void handleDetectModels()}>
+                  <RefreshCw className={`h-3.5 w-3.5 ${detectingModels ? "animate-spin" : ""}`} />
+                  {detectingModels ? "Detecting..." : "Detect models"}
                 </Button>
                 {aiMeta?.hasKey && (
                   <Button type="button" variant="ghost" onClick={() => void handleDeleteAiKey()}>

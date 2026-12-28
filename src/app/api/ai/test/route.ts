@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { decryptSecret } from "@/lib/security/encryption";
-import { sanitizeErrorMessage } from "@/lib/ai/gemini-server";
+import { DEFAULT_GEMINI_MODEL } from "@/lib/ai/models";
+import { resolveUserApiKey, sanitizeErrorMessage } from "@/lib/ai/gemini-server";
 
 const TestSchema = z.object({
   apiKey: z.string().trim().optional(),
-  model: z.string().trim().min(2).max(100).default("gemini-2.5-flash"),
+  model: z.string().trim().min(2).max(100).default(DEFAULT_GEMINI_MODEL),
 });
 
 export async function POST(request: Request) {
@@ -23,29 +23,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  let keyToUse = body.apiKey?.trim() || "";
-  if (!keyToUse) {
-    const { data: settings } = await supabase
-      .from("ai_settings")
-      .select("encrypted_api_key")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (!settings?.encrypted_api_key) {
-      return NextResponse.json(
-        { error: "Enter an API key or save one first to test the connection." },
-        { status: 400 }
-      );
-    }
-    try {
-      keyToUse = decryptSecret(settings.encrypted_api_key);
-    } catch {
-      return NextResponse.json(
-        { error: "Failed to decrypt stored key. Re-save your Gemini API key." },
-        { status: 500 }
-      );
-    }
+  const resolved = await resolveUserApiKey(supabase, userId, body.apiKey);
+  if ("error" in resolved) {
+    return NextResponse.json({ error: resolved.error }, { status: resolved.status });
   }
+  const keyToUse = resolved.apiKey;
 
   try {
     const ai = new GoogleGenAI({ apiKey: keyToUse });
@@ -74,6 +56,9 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     const cleanErr = sanitizeErrorMessage(err, keyToUse);
+    const replacementMatch = cleanErr.match(/use models\/([a-zA-Z0-9._-]+)/i);
+    const suggestedModel = replacementMatch?.[1] ?? null;
+
     await supabase
       .from("ai_settings")
       .update({
@@ -83,6 +68,9 @@ export async function POST(request: Request) {
       })
       .eq("user_id", userId);
 
-    return NextResponse.json({ error: cleanErr }, { status: 400 });
+    return NextResponse.json(
+      { error: cleanErr, suggestedModel },
+      { status: 400 }
+    );
   }
 }

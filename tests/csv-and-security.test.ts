@@ -6,7 +6,7 @@ import {
   parseCsvText,
 } from "@/lib/finance/csv";
 import { decryptSecret, encryptSecret, getKeyLast4 } from "@/lib/security/encryption";
-import { sanitizeErrorMessage } from "@/lib/ai/gemini-server";
+import { parseJsonResponse, sanitizeErrorMessage } from "@/lib/ai/gemini-server";
 import type { Transaction } from "@/lib/finance/types";
 
 describe("CSV Importer/Exporter & Security Encryption", () => {
@@ -88,11 +88,16 @@ describe("CSV Importer/Exporter & Security Encryption", () => {
     expect(() => decryptSecret(tampered, secret)).toThrow();
   });
 
-  it("redacts API keys from sanitized error logs", () => {
-    const fakeKey = "AIzaSyTestSecretKey9876543210XYZ";
-    const err = new Error(`Upstream failed with key ${fakeKey}`);
-    const sanitized = sanitizeErrorMessage(err, fakeKey);
-    expect(sanitized).not.toContain(fakeKey);
+  it("redacts AIza and AQ API keys from sanitized error logs and strips fenced JSON", () => {
+    const fakeAizaKey = "AIzaSyTestSecretKey9876543210XYZ";
+    const fakeAqKey = "AQ.TestDummySecretKey9876543210ABCDEFGHabcdefgh1234";
+    const err = new Error(`Upstream failed with ${fakeAizaKey} and ${fakeAqKey}`);
+    const sanitized = sanitizeErrorMessage(err);
+    expect(sanitized).not.toContain(fakeAizaKey);
+    expect(sanitized).not.toContain(fakeAqKey);
     expect(sanitized).toContain("[REDACTED_KEY]");
+
+    const parsed = parseJsonResponse<{ ok: boolean }>('```json\n{"ok":true}\n```', { ok: false });
+    expect(parsed.ok).toBe(true);
   });
 });

@@ -72,7 +72,7 @@ STRICT GROUNDING RULES:
 2. NEVER invent transactions, account balances, stock prices, or historical numbers. If data is missing, state clearly what is missing.
 3. Explicitly distinguish ACTUAL LEDGER DATA from ESTIMATES or PROJECTIONS when advising on affordability or savings targets.
 4. Use Indian Rupees (₹) with Indian numbering (lakhs/crores where helpful) unless another currency is noted.
-5. Keep answers concise, structured with clear bullet points, and practical.`;
+5. Keep answers concise, structured with clear bullet points in clean Markdown prose (never output raw JSON).`;
 
     const prompt = `VERIFIED_LEDGER_JSON:
 ${JSON.stringify(summary)}
